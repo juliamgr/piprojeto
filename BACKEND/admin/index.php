@@ -1,60 +1,19 @@
 <?php
-require __DIR__.'/../app/bootstrap.php'; require_admin(); require __DIR__.'/../app/admin-layout.php';
-try {
-$summary=query("SELECT COUNT(*) AS total, COALESCE(SUM(status='recebido'),0) AS received, COALESCE(SUM(status IN ('confirmado','separacao','enviado')),0) AS progressing, COALESCE(SUM(CASE WHEN status='concluido' THEN total_cents ELSE 0 END),0) AS completed FROM orders")->fetch();
-$low=query('SELECT COUNT(*) FROM products WHERE active=1 AND stock<=min_stock')->fetchColumn();
-$alerts=query('SELECT * FROM products WHERE active=1 AND stock>0 AND expires_on IS NOT NULL AND expires_on<=DATE_ADD(CURRENT_DATE,INTERVAL 3 DAY) ORDER BY expires_on LIMIT 8')->fetchAll();
-$recent=query('SELECT * FROM orders ORDER BY id DESC LIMIT 6')->fetchAll();
-} catch (Throwable $err) { error_log((string)$err); http_response_code(503); exit('Banco indisponível. Importe database/schema.sql e confira app/config.php.'); }
+declare(strict_types=1);
+require __DIR__.'/../app/bootstrap.php';require_admin();require __DIR__.'/../app/admin-layout.php';require __DIR__.'/../app/marketplace-admin.php';marketplace_admin_ready();
+$farms=query("SELECT COUNT(*) AS total,COALESCE(SUM(verification_status='aprovado'),0) AS approved,COALESCE(SUM(verification_status='pendente'),0) AS pending FROM agro_farmer_profiles")->fetch();
+$listed=(int)query("SELECT COUNT(*) FROM products p JOIN agro_farmer_profiles f ON f.id=p.agro_profile_id WHERE f.verification_status='aprovado' AND p.agro_moderation_status='normal' AND p.active=1 AND p.stock>0 AND (p.expires_on IS NULL OR p.expires_on>=CURRENT_DATE) AND EXISTS(SELECT 1 FROM agro_delivery_areas a WHERE a.profile_id=f.id)")->fetchColumn();
+$legacy=(int)query("SELECT COUNT(*) FROM products WHERE agro_profile_id IS NULL AND agro_moderation_status<>'arquivado'")->fetchColumn();
+$suspended=(int)query("SELECT COUNT(*) FROM products WHERE agro_moderation_status='suspenso'")->fetchColumn();
+$today=(int)query('SELECT COUNT(*) FROM orders WHERE created_at>=CURRENT_DATE AND created_at<DATE_ADD(CURRENT_DATE,INTERVAL 1 DAY)')->fetchColumn();
+$coverage=(int)query("SELECT COUNT(DISTINCT a.city_ibge) FROM agro_delivery_areas a JOIN agro_farmer_profiles f ON f.id=a.profile_id WHERE f.verification_status='aprovado'")->fetchColumn();
+$daily=query('SELECT DATE(created_at) AS day_key,COUNT(*) AS qty FROM orders WHERE created_at>=DATE_SUB(CURRENT_DATE,INTERVAL 6 DAY) AND created_at<DATE_ADD(CURRENT_DATE,INTERVAL 1 DAY) GROUP BY DATE(created_at)')->fetchAll(PDO::FETCH_KEY_PAIR);
+$days=[];for($i=6;$i>=0;$i--){$day=date('Y-m-d',strtotime('-'.$i.' days'));$days[]=['label'=>date('d/m',strtotime($day)),'qty'=>(int)($daily[$day]??0)];}$max=max(1,...array_column($days,'qty'));
+$recent=query('SELECT id,code,customer_name,status,total_cents FROM orders ORDER BY id DESC LIMIT 6')->fetchAll();
+$pending=query("SELECT f.id,f.farm_name,c.name AS city FROM agro_farmer_profiles f JOIN agro_cities c ON c.ibge_code=f.city_ibge WHERE f.verification_status='pendente' ORDER BY f.created_at LIMIT 5")->fetchAll();
 page_start('Visão geral','index'); ?>
-<section class="welcome">
-    <div><span class="eyebrow">CUIDAR DO ALIMENTO, DO INÍCIO AO FIM</span>
-    <h2>Uma boa colheita<br>começa na organização.</h2><p>Veja o que chegou e o que precisa de atenção.</p>
-    <a class="button lime" href="orders.php?status=recebido">Ver novos pedidos</a>
-</div>
-<div class="welcome-art" aria-hidden="true">
-</div></section>
-<section class="stats" aria-label="Resumo da operação"><article>
-    <span>Novos pedidos</span><strong>
-        <?= (int)$summary['received'] ?></strong>
-        <small>Aguardando confirmação</small>
-    </article><article>
-        <span>Em andamento</span>
-        <strong>
-            <?= (int)$summary['progressing'] ?>
-        </strong>
-        <small>Da confirmação à entrega</small>
-    </article>
-    <article><span>Estoque baixo</span><strong>
-        <?= (int)$low ?>
-    </strong>
-    <small>Produtos no limite mínimo</small>
-</article><article>
-    <span>Pedidos concluídos</span>
-    <strong class="value">
-        <?= brl($summary['completed']) ?>
-    </strong>
-    <small>Valor acumulado · não é confirmação de pagamento</small>
-</article></section>
-<div class="dashboard-grid">
-    <section class="panel">
-        <div class="section-heading">
-            <h2>Pedidos recentes</h2>
-            <a href="orders.php">Ver todos →</a>
-        </div>
-        <?php if (!$recent): ?>
-            <div class="empty">
-                <h3>Sua primeira solicitação aparece aqui.</h3>
-                <p>Quando alguém finalizar a sacola na loja, o pedido será registrado no painel.</p>
-            </div><?php else: ?><div class="table-wrap"><table>
-                <thead><tr><th>Pedido / cliente</th>
-                <th>Status</th>
-                <th>Total</th>
-            </tr>
-        </thead>
-        <tbody><?php foreach($recent as $o): ?><tr>
-            <td><a href="order.php?id=<?= (int)$o['id'] ?>"><?= e($o['code']) ?></a><small><?= e($o['customer_name']) ?>
-        </small></td><td><?php pill($o['status']); ?>
-    </td><td><?= brl($o['total_cents']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
-<section class="panel"><div class="section-heading"><h2>Olho na validade</h2><span class="mini-tag">Até 3 dias</span></div><p class="muted small">Priorize a distribuição e registre perdas quando necessário.</p><?php if (!$alerts): ?><div class="empty"><p>Nenhum alerta de validade no momento.</p></div><?php endif; ?><?php foreach($alerts as $p): ?><a class="alert-row" href="product.php?id=<?= (int)$p['id'] ?>"><div><strong><?= e($p['name']) ?></strong><small><?= e($p['batch_code'] ?: 'Sem lote') ?> · <?= (int)$p['stock'] ?> disponíveis</small></div><span class="pill <?= $p['expires_on']<date('Y-m-d')?'cancelado':'recebido' ?>"><?= date('d/m',strtotime($p['expires_on'])) ?></span></a><?php endforeach; ?><a class="text-link" href="inventory.php">Abrir estoque →</a></section></div>
+<section class="mp-banner mp-dashboard-banner"><div><p class="mp-kicker">AGROLINK 2.1 / CENTRAL DE GESTÃO</p><h2>Uma plataforma.<br>Muitas histórias do campo.</h2><p>Acompanhe as propriedades, o catálogo e a operação regional em um só lugar.</p><a class="mp-light" href="inventory.php">Explorar marketplace →</a></div><div class="mp-banner-note"><span>COBERTURA DECLARADA</span><strong><?= $coverage ?></strong><small>municípios com propriedades aprovadas</small><a href="regionalizacao.php">Ver regiões ↗</a></div></section>
+<div class="mp-summary"><?php foreach([['Propriedades aprovadas',(int)$farms['approved'],'agricultores.php?status=aprovado','Agricultores'],['Filiações pendentes',(int)$farms['pending'],'agricultores.php?status=pendente','Analisar solicitações'],['Anúncios disponíveis',$listed,'inventory.php?status=publicado','Marketplace'],['Pedidos de hoje',$today,'orders.php','Acompanhar pedidos']] as [$label,$number,$href,$link]): ?><a class="mp-stat" href="<?= e($href) ?>"><small><?= e($label) ?></small><strong><?= $number ?></strong><span><?= e($link) ?> →</span></a><?php endforeach; ?></div>
+<div class="mp-dashboard-grid"><section class="panel"><div class="section-heading"><div><h2>Pedidos nos últimos 7 dias</h2><p class="muted">Solicitações registradas, incluindo cancelamentos</p></div><strong><?= array_sum(array_column($days,'qty')) ?> pedidos</strong></div><div class="mp-chart" role="img" aria-label="<?= e(implode(', ',array_map(fn($d)=>$d['label'].': '.$d['qty'].' pedidos',$days))) ?>"><?php foreach($days as $d): ?><div class="mp-chart-col"><strong><?= $d['qty'] ?></strong><div class="mp-bar-track"><div style="height:<?= round(100*$d['qty']/$max,2) ?>%"></div></div><small><?= e($d['label']) ?></small></div><?php endforeach; ?></div></section><section class="panel"><h2>Central de atenção</h2><a class="mp-attention" href="inventory.php?status=sem_vinculo"><div><strong>Produtos sem propriedade</strong><small>Vincule com autorização ou arquive</small></div><b><?= $legacy ?></b></a><a class="mp-attention" href="agricultores.php?status=pendente"><div><strong>Verificações pendentes</strong><small>Revise os novos agricultores</small></div><b><?= (int)$farms['pending'] ?></b></a><a class="mp-attention" href="inventory.php?status=suspenso"><div><strong>Anúncios suspensos</strong><small>Acompanhe as correções</small></div><b><?= $suspended ?></b></a></section></div>
+<div class="mp-dashboard-grid"><section class="panel"><div class="section-heading"><h2>Pedidos recentes</h2><a href="orders.php">Ver todos →</a></div><div class="table-wrap"><table><thead><tr><th>Pedido / cliente</th><th>Status</th><th>Total</th></tr></thead><tbody><?php foreach($recent as $o): ?><tr><td><a href="order.php?id=<?= (int)$o['id'] ?>"><?= e($o['code']) ?></a><small><?= e($o['customer_name']) ?></small></td><td><?php pill($o['status']); ?></td><td><?= brl($o['total_cents']) ?></td></tr><?php endforeach; ?><?php if(!$recent): ?><tr><td colspan="3">Ainda não há pedidos.</td></tr><?php endif; ?></tbody></table></div></section><section class="panel"><div class="section-heading"><h2>Fila de filiações</h2><a href="agricultores.php?status=pendente">Ver fila →</a></div><?php foreach($pending as $f): ?><a class="mp-attention" href="agricultor.php?id=<?= (int)$f['id'] ?>"><div><strong><?= e($f['farm_name']) ?></strong><small><?= e($f['city']) ?></small></div><span>→</span></a><?php endforeach; ?><?php if(!$pending): ?><p class="muted">Nenhuma solicitação aguardando análise.</p><?php endif; ?></section></div>
 <?php page_end(); ?>

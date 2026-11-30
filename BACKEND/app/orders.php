@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/product-coverage.php';
 function create_order(array $data): array {
     global $config;
     $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -16,7 +17,8 @@ function create_order(array $data): array {
     $phone=field($customer,'phone',10,30);
     if (!preg_match('/^\d{10,13}$/',preg_replace('/\D/','',$phone))) throw new DomainException('Informe o telefone com DDD.');
     $region=field($customer,'region',2,60); $address=field($customer,'address',8,220);
-    if (!in_array($region,$config['regions'],true)) throw new DomainException('Região de entrega não atendida.');
+    $city=query('SELECT ibge_code FROM agro_cities WHERE name=? AND uf=?',[$region,'RS'])->fetch();
+    if (!$city) throw new DomainException('Município não reconhecido. Escolha uma cidade cadastrada no AgroLink.');
     $payment=field($data,'paymentMethod',3,15);
     if (!in_array($payment,['pix','delivery'],true)) throw new DomainException('Forma de pagamento inválida.');
     $key=field($data,'requestId',32,64);
@@ -46,12 +48,19 @@ function create_order(array $data): array {
     }
     // Limite por sessão. A sessão PHP serializa envios simultâneos do mesmo navegador.
     if (time()-($_SESSION['last_order'] ?? 0)<10) throw new DomainException('Aguarde alguns segundos antes de enviar outro pedido.');
-    $locked=[]; $subtotal=0;
+    $locked=[]; $subtotal=0; $vendorMarker=null;
     foreach ($quantities as $id=>$qty) {
         // A mesma ordem de bloqueio em pedidos e cancelamentos evita inversões de locks.
         $p=query('SELECT *, (expires_on IS NULL OR expires_on>=CURRENT_DATE) AS valid_date FROM products WHERE id=? FOR UPDATE',[$id])->fetch();
         if (!$p || !$p['active'] || !$p['valid_date']) throw new DomainException('Um produto ficou indisponível. Atualize a feira.');
         if ($qty>(int)$p['stock']) throw new DomainException('Estoque insuficiente para '.$p['name'].'. Atualize a sacola.');
+        if ($p['agro_profile_id']===null || $p['agro_moderation_status']!=='normal') throw new DomainException('Um anúncio está indisponível. Atualize a feira.');
+        $seller='profile:'.$p['agro_profile_id'];
+        $active=query('SELECT 1 FROM agro_farmer_profiles f JOIN agro_delivery_areas a ON a.profile_id=f.id WHERE f.id=? AND f.verification_status=? AND a.city_ibge=? FOR UPDATE',[(int)$p['agro_profile_id'],'aprovado',(int)$city['ibge_code']])->fetchColumn();
+        if (!$active) throw new DomainException('Um produto não está disponível em '.$region.'. Atualize o catálogo.');
+        // Neste MVP, o pedido deve vir de uma única loja. Pedidos multivendedor exigem desmembramento e frete individual.
+        if ($vendorMarker!==null && $vendorMarker!==$seller) throw new DomainException('Finalize uma loja de cada vez. Sua sacola contém produtos de produtores diferentes.');
+        $vendorMarker=$seller;
         $subtotal+=(int)$p['price_cents']*$qty; $locked[$id]=$p;
     }
     if ($subtotal>100000000) throw new DomainException('Pedido acima do limite permitido.');

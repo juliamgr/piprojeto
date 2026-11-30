@@ -1,8 +1,8 @@
+-- InfinityFree: selecione primeiro o banco SEPARADO de produtores no phpMyAdmin.
+-- Este arquivo preserva os registros de produtores enviados no ZIP original.
 -- Agrolink: base separada de agroindústrias PEAF.
 -- Importação aditiva e repetível da mesma planilha. Não apaga pedidos/estoque.
 SET NAMES utf8mb4;
-CREATE DATABASE IF NOT EXISTS agrolink_produtores CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE agrolink_produtores;
 CREATE TABLE IF NOT EXISTS peaf_fontes (
  id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
  arquivo VARCHAR(200) NOT NULL,

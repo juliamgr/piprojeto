@@ -5,6 +5,8 @@ require __DIR__ . '/BACKEND/app/bootstrap.php';
 
 require __DIR__ . '/BACKEND/app/profile.php';
 $error = '';
+$next = $_GET['next'] ?? '';
+$next = is_string($next) && in_array($next, ['agricultor.php','perfil-agricultor.php'], true) ? $next : '';
 $account = null;
 try { $account = current_customer(); } catch (Throwable $err) {
     error_log((string)$err);
@@ -21,6 +23,8 @@ if (
         $_SESSION['user_last_active']
     );
 }
+
+if ($account && $next && $_SERVER['REQUEST_METHOD']==='GET') redirect($next);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
@@ -150,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_last_active'] = time();
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
 
-        redirect('conta.php');
+        redirect($next ?: 'conta.php');
     } catch (Throwable $err) {
         try {
             if (db()->inTransaction()) {
@@ -197,8 +201,10 @@ $emailValue = is_string($_POST['email'] ?? null)
 </head>
 <body>
     <main class="conta-card <?= $loggedIn ? 'conta-perfil' : '' ?>">
-    <a class="conta-voltar" href="pedidos.php"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg></a>
-        <a class="conta-marca" href="index.html"><img src="img/agrolink-logo.png" width="230px"></a>
+    <div class="conta-topo">
+        <a class="conta-marca" href="index.html"><img src="img/agrolink-logo.png" alt="Agrolink"></a>
+        <?php if ($loggedIn): ?><a class="conta-pedidos" href="pedidos.php" title="Acompanhar minhas entregas" aria-label="Acompanhar minhas entregas"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg></a><?php endif; ?>
+        </div>
 
         <?php if ($error): ?>
             <p class="conta-erro" role="alert"><?= e($error) ?></p>
@@ -208,6 +214,7 @@ $emailValue = is_string($_POST['email'] ?? null)
             <h1>Olá, <?= e($_SESSION['user_name'] ?? '') ?>!</h1>
 
             <?php if ($saved): ?><p class="conta-sucesso" role="status">Informações salvas com sucesso!</p><?php endif; ?>
+            <a class="conta-portal" href="agricultor.php"><span aria-hidden="true">🌱</span><span><strong>Acessar Portal do Agricultor</strong><small>Criar minha loja</small></span></a>
             <form method="post" class="perfil-form">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="profile">
@@ -233,9 +240,10 @@ $emailValue = is_string($_POST['email'] ?? null)
                 <p id="email-hint">Se mudar seu e-mail, use o novo endereço no próximo login. Sua senha permanece a mesma.</p>
                 <button class="conta-botao" type="submit">Salvar alterações</button>
             </form>
-            <a class="conta-voltar" href="index.html">← Voltar para a feira e minha sacola</a>
+            <div class="conta-rodape">
+            <a class="conta-retorno" href="index.html">← Voltar para a feira e minha sacola</a>
 
-            <form method="post">
+            <form method="post" class="conta-logout">
                 <?php csrf_field(); ?>
                 <input type="hidden" name="action" value="logout">
 
@@ -243,10 +251,11 @@ $emailValue = is_string($_POST['email'] ?? null)
                     Sair da minha conta
                 </button>
             </form>
+            </div>
         <?php else: ?>
             <h1>Entre na sua conta</h1>
 
-            <p>Use o e-mail e a senha do seu cadastro no Agrolink.</p>
+            <p><?= $next ? 'Entre para continuar no Portal do Agricultor.' : 'Use o e-mail e a senha do seu cadastro no Agrolink.' ?></p>
 
             <form method="post">
                 <?php csrf_field(); ?>
@@ -282,7 +291,7 @@ $emailValue = is_string($_POST['email'] ?? null)
 
             <p>
                 Ainda não tem cadastro?
-                <a href="index.html">Volte à loja e clique em Cadastre-se.</a>
+                <a href="<?= $next ? 'index4%20.html' : 'index.html' ?>"><?= $next ? 'Crie sua conta de agricultor.' : 'Volte à loja e clique em Cadastre-se.' ?></a>
             </p>
         <?php endif; ?>
     </main>

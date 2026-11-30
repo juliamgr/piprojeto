@@ -11,7 +11,7 @@ try {
     $rows=query('SELECT id,name,email,phone,member_type,city,created_at FROM users'.$where.' ORDER BY id DESC LIMIT 25 OFFSET '.$offset,$params)->fetchAll();
 } catch (Throwable $err) { error_log((string)$err); flash('Não foi possível carregar os usuários. Confira a conexão e a importação de users.sql.','error'); }
 page_start('Usuários cadastrados','users'); ?>
-<section class="panel"><p>Cadastros recebidos pelo formulário de filiação. Estas contas não têm acesso administrativo.</p><a class="button" href="../../FRONT-AGROLINK/index4%20.html">Abrir cadastro</a></section>
+<section class="panel"><p>Cadastros recebidos pelo formulário de filiação. Estas contas não têm acesso administrativo.</p><a class="button" href="../../index4%20.html">Abrir cadastro</a></section>
 <form class="panel" method="get"><label>Buscar por nome ou e-mail<input name="q" maxlength="160" value="<?= e($q) ?>"></label><button class="button">Buscar</button></form>
 <p><?= $count ?> usuário(s) · Página <?= $page ?></p>
 <div class="panel" style="overflow:auto"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Filiação</th><th>Município</th><th>Cadastro</th><th>Ficha</th></tr></thead><tbody>

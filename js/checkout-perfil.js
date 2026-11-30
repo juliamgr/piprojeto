@@ -35,7 +35,7 @@
       }
       const customer = session.customer;
       const address = [customer.address, customer.neighborhood, customer.zip_code ? `CEP ${customer.zip_code}` : ''].filter(Boolean).join(', ');
-      const values = { customerName: customer.name, customerEmail: customer.email, customerPhone: customer.phone, deliveryRegion: customer.city, deliveryAddress: address };
+      const values = { customerName: customer.name, customerEmail: customer.email, customerPhone: customer.phone, deliveryRegion: controls.namedItem('deliveryRegion').value, deliveryAddress: address };
       for (const [key, value] of Object.entries(values)) {
         const control = controls.namedItem(key);
         // A slow response must not erase delivery details the customer is typing.

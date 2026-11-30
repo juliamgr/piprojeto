@@ -46,7 +46,7 @@ function validateBasic() {
     showError(name, "Informe seu nome completo.");
     ok = false;
   }
-  if (!email.validity.valid) {
+  if (!email.value.trim() || !email.validity.valid) {
     showError(email, "Informe um e-mail válido.");
     ok = false;
   }
@@ -101,17 +101,25 @@ form.addEventListener("submit", async (event) => {
   button.textContent = "Salvando…";
   message.hidden = true;
   try {
-    const sessionResponse = await fetch("api/user-session.php", {cache: "no-store"});
+    const data = Object.fromEntries(new FormData(form).entries());
+    const farmer = ["Produtor(a) rural", "Agricultor(a) familiar"].includes(data.member_type);
+    const sessionResponse = await fetch("api/user-session.php", {cache: "no-store", credentials: "same-origin"});
     if (!sessionResponse.ok) throw new Error("Não foi possível iniciar a sessão. Acesse o site pelo Apache/PHP.");
     const session = await sessionResponse.json();
     const response = await fetch("api/register.php", {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-CSRF-Token": session.csrf},
-      body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+      body: JSON.stringify(data)
     });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.message || "Não foi possível salvar seu cadastro.");
     try { localStorage.removeItem("agrolink_filiacao_teste"); } catch (_) {}
+    const link = successState.querySelector('a');
+    if (farmer && link) {
+      link.href = 'perfil-agricultor.php';
+      link.textContent = 'Continuar para o cadastro da propriedade →';
+      successState.querySelector('p:not(.step-kicker)').textContent = 'Sua conta foi criada. Entre com seu e-mail e senha para preencher o perfil da propriedade e solicitar a verificação AgroLink.';
+    }
     form.reset();
     form.hidden = true;
     successState.hidden = false;

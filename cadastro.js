@@ -40,6 +40,7 @@
     form.setAttribute("aria-busy", "true");
     message.hidden = true;
     const data = Object.fromEntries(new FormData(form).entries());
+    const isFarmer = ["Produtor(a) rural", "Agricultor(a) familiar"].includes(data.member_type);
     try {
       const sessionResponse = await fetch("api/user-session.php", {credentials: "same-origin", cache: "no-store"});
       if (!sessionResponse.ok) throw new Error("Não foi possível iniciar a sessão. Acesse o site pelo Apache do XAMPP.");
@@ -57,6 +58,12 @@
       confirmation.setCustomValidity("");
       form.hidden = true;
       success.hidden = false;
+      if (isFarmer) {
+        const note = success.querySelector("p");
+        if (note) note.textContent = "Sua conta foi criada. Entre para cadastrar a propriedade e solicitar verificação.";
+        const link = success.querySelector("a");
+        if (link) { link.href = "perfil-agricultor.php"; link.textContent = "Continuar cadastro da propriedade →"; }
+      }
       success.focus();
     } catch (error) {
       showError(error instanceof SyntaxError ? "O servidor não respondeu corretamente. Confira se o Apache e o MySQL estão ligados." : error instanceof TypeError ? "Não foi possível conectar ao servidor. Confira a conexão e tente novamente." : error.message);

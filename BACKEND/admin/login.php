@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 </head>
 <body class="login-page">
     <main class="login-card">
-    <a href="../FRONT-AGROLINK/index.html" class="brand">
+    <a href="../../index.html" class="brand">
     <img src="../img/agrolink-logo.png" alt="Agrolink">
          </a>
             <p class="eyebrow">ÁREA ADMINISTRATIVA</p>
